@@ -19,10 +19,11 @@ jobs:
       RUST_BACKTRACE: '1'
 
     steps:
-      - name: Checkout repository
+      - name: Clone latest upstream Marvisak/VIctory
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          repository: 'Marvisak/VIctory'
+          fetch-depth: 1
 
       - name: Install Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -35,7 +36,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Set-Location $env:GITHUB_WORKSPACE
-          git checkout f4b48ad766ddbec1a1867022cd42f7645b0dd55e -- crates/victory-gpu/src/pipeline/make.rs
 
           $cargoCfg = Join-Path $env:GITHUB_WORKSPACE '.cargo\config.toml'
           if (Test-Path $cargoCfg) {
@@ -45,13 +45,14 @@ jobs:
           $makeFile = Join-Path $env:GITHUB_WORKSPACE 'crates\victory-gpu\src\pipeline\make.rs'
           $code = [System.IO.File]::ReadAllText($makeFile)
           $target = '.name(format!("victory-pipelines-{i}"))'
-          if (-not $code.Contains($target)) {
-            throw 'Target line not found in make.rs'
+          if ($code.Contains($target) -and -not $code.Contains('.stack_size(64 << 20)')) {
+            $code = $code.Replace($target, '.name(format!("victory-pipelines-{i}")).stack_size(64 << 20)')
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($makeFile, $code, $utf8NoBom)
+            Write-Host 'Patched make.rs with 64 MiB stack_size.' -ForegroundColor Green
+          } else {
+            Write-Host 'make.rs already has stack_size or updated structure.' -ForegroundColor Yellow
           }
-          $code = $code.Replace($target, '.name(format!("victory-pipelines-{i}")).stack_size(64 << 20)')
-          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-          [System.IO.File]::WriteAllText($makeFile, $code, $utf8NoBom)
-          Write-Host 'Restored and patched make.rs with 64 MiB stack_size.' -ForegroundColor Green
 
           cargo build --release --locked -p victory
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed with code $LASTEXITCODE" }
@@ -100,30 +101,12 @@ jobs:
             exit /b 2
           )
           if not defined LOCALAPPDATA set "LOCALAPPDATA=%USERPROFILE%\AppData\Local"
-          set "VICTORY_CACHE_DIR=%LOCALAPPDATA%\VIctory\cache-cmp40hx"
+          set "VICTORY_CACHE_DIR=%LOCALAPPDATA%\VIctory\cache-upstream"
           set "VICTORY_DATA_DIR=%LOCALAPPDATA%\VIctory\data-cmp40hx"
           if not exist "%VICTORY_CACHE_DIR%" mkdir "%VICTORY_CACHE_DIR%"
           if not exist "%VICTORY_DATA_DIR%" mkdir "%VICTORY_DATA_DIR%"
           set "VICTORY_PIPELINE_WORKERS=2"
-          set "VICTORY_TEXTURE_NO_WAIT=0"
-          set "VICTORY_CARD_STEPS=0"
-          set "VICTORY_WIDE_BACK=0"
-          set "VICTORY_MAP_THREADS=1"
-          set "VICTORY_AMBIENT_AIR=1.5"
-          set "VICTORY_RELAY=2"
-          set "VICTORY_CARD_REHASH_RUNS=1"
-          set "VICTORY_JOIN_COPIES=1"
-          set "VICTORY_INDIRECT_WINDOW=1"
-          set "VICTORY_RELAY_COPY=1"
-          set "VICTORY_INDIRECT_BATCH=2"
-          set "VICTORY_CARD_AWAKE=1"
-          set "VICTORY_SHOW_AFTER=1"
-          set "VICTORY_AMBIENT=0.8"
-          set "VICTORY_THIN=1"
-          set "VICTORY_JOIN_PARTS=8"
-          set "VICTORY_UPLOAD_AHEAD=1"
-          set "VICTORY_LEVELS_ON_DEMAND=1"
-          set "VICTORY_CARD_BUFFERS_MIN_KB=64"
+          set "VICTORY_WINDOW_MAX=1920x1080"
           set "VICTORY_LOG=warn"
           "%~dp0victory.exe" run "%VICTORY_GAME_DIR%\game_scarlett_master.exe" --console series-s --execute
           set "RC=%ERRORLEVEL%"
@@ -137,6 +120,6 @@ jobs:
       - name: Upload built package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: victory-cmp40hx-windows-x64
+          name: victory-cmp40hx-upstream-x64
           path: dist
           if-no-files-found: error
