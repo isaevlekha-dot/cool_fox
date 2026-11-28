@@ -336,7 +336,7 @@ if (-not $vs) { throw 'MSVC C++ Build Tools x64/x86 не обнаружены (D
 # Import MSVC environment for this process when launched from a plain PowerShell window.
 $kitsInclude = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Include'
 if (-not (Test-Path $kitsInclude)) { throw 'Не найден Windows 10/11 SDK (Windows Kits\10\Include).' }
-$hasSdk = Get-ChildItem -Path $kitsInclude -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'um\x64\windows.h') } | Select-Object -First 1
+$hasSdk = Get-ChildItem -Path $kitsInclude -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'um\windows.h') } | Select-Object -First 1
 if (-not $hasSdk) { throw 'Windows SDK x64 headers не обнаружены. Установите Windows 10/11 SDK через Visual Studio Installer.' }
 
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
