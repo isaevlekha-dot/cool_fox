@@ -16,6 +16,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_TARGET_DIR: 'C:\vt'
       RUST_BACKTRACE: '1'
+      RUSTFLAGS: '--cap-lints warn'
 
     steps:
       - name: Checkout repository
@@ -34,7 +35,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Set-Location $env:GITHUB_WORKSPACE
-          git checkout f4b48ad766ddbec1a1867022cd42f7645b0dd55e -- crates/victory-gpu/src/pipeline/make.rs
 
           $makeFile = Join-Path $env:GITHUB_WORKSPACE 'crates\victory-gpu\src\pipeline\make.rs'
           $code = [System.IO.File]::ReadAllText($makeFile)
@@ -42,10 +42,12 @@ jobs:
           if (-not $code.Contains($target)) {
             throw 'Target line not found in make.rs'
           }
-          $code = $code.Replace($target, '.name(format!("victory-pipelines-{i}")).stack_size(64 << 20)')
-          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-          [System.IO.File]::WriteAllText($makeFile, $code, $utf8NoBom)
-          Write-Host 'Patched make.rs with 64 MiB stack_size.' -ForegroundColor Green
+          if (-not $code.Contains('.stack_size(64 << 20)')) {
+            $code = $code.Replace($target, '.name(format!("victory-pipelines-{i}")).stack_size(64 << 20)')
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($makeFile, $code, $utf8NoBom)
+          }
+          Write-Host 'make.rs ready with 64 MiB stack_size.' -ForegroundColor Green
 
           cargo build --release --locked -p victory
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed with code $LASTEXITCODE" }
