@@ -397,7 +397,7 @@ if (-not $remoteExists) { Invoke-Git @('remote', 'add', $remote, 'https://github
 # Invoke-PRCherryPick -Owner 'Marvisak' -Repository 'VIctory' -Number 189 -RemoteName $remote
 
 # NVIDIA's stack-overflow fix (64 MiB per pipeline worker).
-Invoke-CommitCherryPick -RemoteUrl 'https://github.com/Peppacodes/VIctory.git' -FetchRef 'refs/heads/fix/pipeline-worker-stack' -ExpectedCommit 'd09c31b' -Description 'Перенос NVIDIA pipeline-worker 64 MiB stack fix'
+# Invoke-CommitCherryPick -RemoteUrl 'https://github.com/Peppacodes/VIctory.git' -FetchRef 'refs/heads/fix/pipeline-worker-stack' -ExpectedCommit 'd09c31b' -Description 'Перенос NVIDIA pipeline-worker 64 MiB stack fix'
 
 # The triangle topology subobject is required for mesh pipeline library entries to reload.
 Invoke-CommitCherryPick -RemoteUrl 'https://github.com/Kegwed/VIctory.git' -FetchRef 'refs/heads/gpu/mesh-pipeline-topology' -ExpectedCommit '38ea605' -Description 'Перенос mesh PSO PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE fix'
