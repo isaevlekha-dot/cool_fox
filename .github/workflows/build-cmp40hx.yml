@@ -14,76 +14,53 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: '0'
+      CARGO_TARGET_DIR: 'C:\vt'
       RUST_BACKTRACE: '1'
 
     steps:
-      - name: Checkout the helper files from this fork
+      - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Install the repository-pinned Rust toolchain
+      - name: Install Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           components: rustfmt
           cache-all-crates: true
 
-      - name: Verify the hosted Windows toolchain
+      - name: Patch make.rs and build Release
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($tool in @('git', 'rustup', 'cargo', 'rustc')) {
-            if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-              throw "Required tool not found on windows-latest: $tool"
-            }
+          Set-Location $env:GITHUB_WORKSPACE
+
+          $makeFile = Join-Path $env:GITHUB_WORKSPACE 'crates\victory-gpu\src\pipeline\make.rs'
+          $code = [System.IO.File]::ReadAllText($makeFile)
+          $target = '.name(format!("victory-pipelines-{i}"))'
+          if (-not $code.Contains($target)) {
+            throw 'Target line not found in make.rs'
           }
+          $code = $code.Replace($target, '.name(format!("victory-pipelines-{i}")).stack_size(64 << 20)')
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText($makeFile, $code, $utf8NoBom)
+          Write-Host 'Patched make.rs with 64 MiB stack_size.' -ForegroundColor Green
 
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found: $vswhere" }
-          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $vs) { throw 'MSVC x64/x86 toolset is not installed on this runner.' }
+          cargo build --release --locked -p victory
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed with code $LASTEXITCODE" }
 
-          $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Include'
-          if (-not (Test-Path $sdkRoot)) { throw 'Windows 10/11 SDK headers are missing.' }
-
-          Write-Host "Rust: $(rustc --version)"
-          Write-Host "Cargo: $(cargo --version)"
-          Write-Host "Visual Studio: $vs"
-
-      - name: Clone pinned source, apply upstream and CMP40HX patches, build Release
+      - name: Package drop-in archive
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $helper = Join-Path $env:GITHUB_WORKSPACE '.github\workflows\build_victory.ps1'
-          if (-not (Test-Path $helper)) {
-            throw "Missing $helper. Upload build_victory.ps1 beside this workflow file."
-          }
-
-          $workDir = Join-Path $env:RUNNER_TEMP 'victory-cmp40hx-build'
-          & $helper -WorkDir $workDir -GameDir 'D:\GTA6 Game' -SkipUpstreamMemoryPR
-
-          $repo = Join-Path $workDir 'cool_fox'
-          $exe = Join-Path $repo 'target\release\victory.exe'
-          if (-not (Test-Path $exe)) {
-            throw "Build completed without the expected executable: $exe"
-          }
-          "VICTORY_BUILD_REPO=$repo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
-      - name: Assemble drop-in game-folder package
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $repo = $env:VICTORY_BUILD_REPO
-          if (-not $repo -or -not (Test-Path $repo)) { throw 'Build checkout path was not exported.' }
-
-          $exe = Join-Path $repo 'target\release\victory.exe'
+          $exe = 'C:\vt\release\victory.exe'
           if (-not (Test-Path $exe)) { throw "Missing built executable: $exe" }
 
           $dist = Join-Path $env:GITHUB_WORKSPACE 'dist'
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
           Copy-Item -LiteralPath $exe -Destination (Join-Path $dist 'victory.exe') -Force
 
-          $license = Join-Path $repo 'LICENSE'
+          $license = Join-Path $env:GITHUB_WORKSPACE 'LICENSE'
           if (Test-Path $license) { Copy-Item -LiteralPath $license -Destination (Join-Path $dist 'LICENSE') -Force }
 
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -105,9 +82,6 @@ jobs:
             $runtime1401 = Join-Path $env:WINDIR 'System32\vcruntime140_1.dll'
             if (Test-Path $runtime1401) { Copy-Item $runtime1401 -Destination $dist -Force }
           }
-          else {
-            throw 'Could not locate the x64 Visual C++ runtime DLLs on the Windows runner.'
-          }
 
           $bat = @'
           @echo off
@@ -115,12 +89,6 @@ jobs:
           for %%I in ("%~dp0.") do set "VICTORY_GAME_DIR=%%~fI"
           if not exist "%VICTORY_GAME_DIR%\game_scarlett_master.exe" (
             echo ERROR: game_scarlett_master.exe was not found in "%VICTORY_GAME_DIR%".
-            echo Place the VIctory files beside your complete, legally obtained game dump.
-            pause
-            exit /b 2
-          )
-          if not exist "%~dp0victory.exe" (
-            echo ERROR: victory.exe is missing.
             pause
             exit /b 2
           )
@@ -129,6 +97,7 @@ jobs:
           set "VICTORY_DATA_DIR=%LOCALAPPDATA%\VIctory\data-cmp40hx"
           if not exist "%VICTORY_CACHE_DIR%" mkdir "%VICTORY_CACHE_DIR%"
           if not exist "%VICTORY_DATA_DIR%" mkdir "%VICTORY_DATA_DIR%"
+          set "VICTORY_PIPELINE_WORKERS=2"
           set "VICTORY_TEXTURE_NO_WAIT=0"
           set "VICTORY_CARD_STEPS=0"
           set "VICTORY_WIDE_BACK=0"
@@ -157,36 +126,6 @@ jobs:
           exit /b %RC%
           '@
           Set-Content -LiteralPath (Join-Path $dist 'Start-VIctory.bat') -Value $bat -Encoding Ascii
-
-          $ps1 = @'
-          $ErrorActionPreference = 'Stop'
-          $env:VICTORY_GAME_DIR = $PSScriptRoot
-          $env:VICTORY_CACHE_DIR = Join-Path $env:LOCALAPPDATA 'VIctory\cache-cmp40hx'
-          $env:VICTORY_DATA_DIR = Join-Path $env:LOCALAPPDATA 'VIctory\data-cmp40hx'
-          New-Item -ItemType Directory -Force -Path $env:VICTORY_CACHE_DIR, $env:VICTORY_DATA_DIR | Out-Null
-          $env:VICTORY_TEXTURE_NO_WAIT = '0'
-          $env:VICTORY_CARD_STEPS = '0'
-          $env:VICTORY_WIDE_BACK = '0'
-          $env:VICTORY_MAP_THREADS = '1'
-          $env:VICTORY_AMBIENT_AIR = '1.5'
-          $env:VICTORY_RELAY = '2'
-          $env:VICTORY_CARD_REHASH_RUNS = '1'
-          $env:VICTORY_JOIN_COPIES = '1'
-          $env:VICTORY_INDIRECT_WINDOW = '1'
-          $env:VICTORY_RELAY_COPY = '1'
-          $env:VICTORY_INDIRECT_BATCH = '2'
-          $env:VICTORY_CARD_AWAKE = '1'
-          $env:VICTORY_SHOW_AFTER = '1'
-          $env:VICTORY_AMBIENT = '0.8'
-          $env:VICTORY_THIN = '1'
-          $env:VICTORY_JOIN_PARTS = '8'
-          $env:VICTORY_UPLOAD_AHEAD = '1'
-          $env:VICTORY_LEVELS_ON_DEMAND = '1'
-          $env:VICTORY_CARD_BUFFERS_MIN_KB = '64'
-          $env:VICTORY_LOG = 'warn'
-          & (Join-Path $PSScriptRoot 'victory.exe') run (Join-Path $PSScriptRoot 'game_scarlett_master.exe') --console series-s --execute
-          '@
-          Set-Content -LiteralPath (Join-Path $dist 'Start-VIctory.ps1') -Value $ps1 -Encoding UTF8
 
       - name: Upload built package artifact
         uses: actions/upload-artifact@v4
