@@ -394,7 +394,7 @@ Write-Step 'Подключение upstream и перенос Wave64 PR #189'
 $remote = 'victory-upstream'
 $remoteExists = @(& git -C $script:RepoDir remote) -contains $remote
 if (-not $remoteExists) { Invoke-Git @('remote', 'add', $remote, 'https://github.com/Marvisak/VIctory.git') }
-Invoke-PRCherryPick -Owner 'Marvisak' -Repository 'VIctory' -Number 189 -RemoteName $remote
+# Invoke-PRCherryPick -Owner 'Marvisak' -Repository 'VIctory' -Number 189 -RemoteName $remote
 
 # NVIDIA's stack-overflow fix (64 MiB per pipeline worker).
 Invoke-CommitCherryPick -RemoteUrl 'https://github.com/Peppacodes/VIctory.git' -FetchRef 'refs/heads/fix/pipeline-worker-stack' -ExpectedCommit 'd09c31b' -Description 'Перенос NVIDIA pipeline-worker 64 MiB stack fix'
