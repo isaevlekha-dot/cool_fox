@@ -34,6 +34,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Set-Location $env:GITHUB_WORKSPACE
+          git checkout f4b48ad766ddbec1a1867022cd42f7645b0dd55e -- crates/victory-gpu/src/pipeline/make.rs
 
           $makeFile = Join-Path $env:GITHUB_WORKSPACE 'crates\victory-gpu\src\pipeline\make.rs'
           $code = [System.IO.File]::ReadAllText($makeFile)
