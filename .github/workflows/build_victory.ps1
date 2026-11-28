@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$WorkDir = (Join-Path $env:USERPROFILE 'src\victory-cmp40hx'),
-    [string]$RepoUrl = 'https://github.com/codec-d/cool_fox.git',
+    [string]$RepoUrl = $env:GITHUB_WORKSPACE,
     [string]$Revision = 'f4b48ad766ddbec1a1867022cd42f7645b0dd55e',
     [string]$GameDir = $env:VICTORY_GAME_DIR,
     [switch]$Run,
