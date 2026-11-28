@@ -1,4 +1,3 @@
-rust
 //! Host pipelines are made by workers, not by the title thread that first
 //! records a draw with them. Translating a shader and the host driver's
 //! compile take from milliseconds to seconds each (structurisation of the
@@ -636,14 +635,3 @@ assert!(queue.pop(true, 1).is_none());
 assert!(Arc::ptr_eq(&queue.pop(false, 1).unwrap(), &world));
 }
 }
-
-<FeedbackBlock>
-  <FeedbackQuestion
-    question="Получилось ли вставить код без ошибок?"
-    options="Не хватает инструкций по замене|Ошибка при компиляции Rust|Всё вставилось и работает"
-  />
-  <FeedbackQuestion
-    question="Нужен ли также код для workflow-файла?"
-    options="Да, нужен build-cmp40hx.yml|Нет, он уже настроен"
-  />
-</FeedbackBlock>
