@@ -400,10 +400,10 @@ if (-not $remoteExists) { Invoke-Git @('remote', 'add', $remote, 'https://github
 # Invoke-CommitCherryPick -RemoteUrl 'https://github.com/Peppacodes/VIctory.git' -FetchRef 'refs/heads/fix/pipeline-worker-stack' -ExpectedCommit 'd09c31b' -Description 'Перенос NVIDIA pipeline-worker 64 MiB stack fix'
 
 # The triangle topology subobject is required for mesh pipeline library entries to reload.
-Invoke-CommitCherryPick -RemoteUrl 'https://github.com/Kegwed/VIctory.git' -FetchRef 'refs/heads/gpu/mesh-pipeline-topology' -ExpectedCommit '38ea605' -Description 'Перенос mesh PSO PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE fix'
+# Invoke-CommitCherryPick -RemoteUrl 'https://github.com/Kegwed/VIctory.git' -FetchRef 'refs/heads/gpu/mesh-pipeline-topology' -ExpectedCommit '38ea605' -Description 'Перенос mesh PSO PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE fix'
 
 # PR #2132 (issue #2130 is not a pull request) carries the mapped host-pipelines.bin implementation.
-Invoke-PRCherryPick -Owner 'Marvisak' -Repository 'VIctory' -Number 2132 -RemoteName $remote
+# Invoke-PRCherryPick -Owner 'Marvisak' -Repository 'VIctory' -Number 2132 -RemoteName $remote
 
 # #2220 is an issue, not a pull request; do not attempt to fetch it as a PR.
 if (-not $SkipUpstreamMemoryPR) {
