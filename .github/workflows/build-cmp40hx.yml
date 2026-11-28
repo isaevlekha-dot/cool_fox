@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout the helper files from this fork
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Install the repository-pinned Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -58,9 +60,6 @@ jobs:
           }
 
           $workDir = Join-Path $env:RUNNER_TEMP 'victory-cmp40hx-build'
-          # The hosted runner does not contain the user's game dump. This value is
-          # only used by the build helper; the launchers packaged below resolve
-          # the game directory from their own location on the user's PC.
           & $helper -WorkDir $workDir -GameDir 'D:\GTA6 Game' -SkipUpstreamMemoryPR
 
           $repo = Join-Path $workDir 'cool_fox'
@@ -87,7 +86,6 @@ jobs:
           $license = Join-Path $repo 'LICENSE'
           if (Test-Path $license) { Copy-Item -LiteralPath $license -Destination (Join-Path $dist 'LICENSE') -Force }
 
-          # App-local copy of the x64 MSVC runtime, where the runner has it.
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $redistRoot = Join-Path $vs 'VC\Redist\MSVC'
@@ -165,6 +163,7 @@ jobs:
           $env:VICTORY_GAME_DIR = $PSScriptRoot
           $env:VICTORY_CACHE_DIR = Join-Path $env:LOCALAPPDATA 'VIctory\cache-cmp40hx'
           $env:VICTORY_DATA_DIR = Join-Path $env:LOCALAPPDATA 'VIctory\data-cmp40hx'
+          New-Item -ItemType Directory -Force -Path $env:VICTORY_CACHE_DIR, $env:VICTORY_DATA_DIR | Out-Null
           $env:VICTORY_TEXTURE_NO_WAIT = '0'
           $env:VICTORY_CARD_STEPS = '0'
           $env:VICTORY_WIDE_BACK = '0'
@@ -185,80 +184,13 @@ jobs:
           $env:VICTORY_LEVELS_ON_DEMAND = '1'
           $env:VICTORY_CARD_BUFFERS_MIN_KB = '64'
           $env:VICTORY_LOG = 'warn'
-
-          $title = Join-Path $PSScriptRoot 'game_scarlett_master.exe'
-          $exe = Join-Path $PSScriptRoot 'victory.exe'
-          if (-not (Test-Path $title)) { throw "Expected game executable not found: $title" }
-          if (-not (Test-Path $exe)) { throw "VIctory executable not found: $exe" }
-          New-Item -ItemType Directory -Force -Path $env:VICTORY_CACHE_DIR, $env:VICTORY_DATA_DIR | Out-Null
-          & $exe run $title --console series-s --execute
-          exit $LASTEXITCODE
+          & (Join-Path $PSScriptRoot 'victory.exe') run (Join-Path $PSScriptRoot 'game_scarlett_master.exe') --console series-s --execute
           '@
           Set-Content -LiteralPath (Join-Path $dist 'Start-VIctory.ps1') -Value $ps1 -Encoding UTF8
 
-          $readme = @'
-          VIctory CMP40HX - Windows x64 build package
-          ===========================================
-
-          INSTALL
-          1. Extract every file in this archive directly into the game dump folder.
-          2. That folder must contain game_scarlett_master.exe and the complete data/title DLLs required by VIctory.
-          3. Double-click Start-VIctory.bat (or run Start-VIctory.ps1 in PowerShell).
-
-          The launcher treats its own directory as VICTORY_GAME_DIR, so it works when
-          extracted into D:\GTA6 Game. Cache and writable data are kept outside the
-          game folder under %LOCALAPPDATA%\VIctory\.
-
-          IMPORTANT
-          - This package contains the VIctory program and Microsoft runtime DLLs only.
-          - It does NOT contain game files, title DLLs, shaders, textures, saves, or any game dump.
-          - Use only your own complete game dump.
-          - The build uses codec-d/cool_fox at f4b48ad766ddbec1a1867022cd42f7645b0dd55e,
-            with the upstream changes and guarded local patches applied by build_victory.ps1.
-          - Wave64 PR #189 is not a guarantee that every compute/pixel/mesh shader translates;
-            check the build report and runtime logs for remaining unsupported shader operations.
-          - This binary has not been run on your CMP 40HX. A successful CI build proves
-            compilation only, not runtime compatibility, stability, or performance.
-
-          Launch command:
-            victory.exe run game_scarlett_master.exe --console series-s --execute
-          '@
-          Set-Content -LiteralPath (Join-Path $dist 'README-run.txt') -Value $readme -Encoding UTF8
-
-          $manifest = Join-Path $repo 'patches\generated\manifest.json'
-          $patch = Join-Path $repo 'patches\generated\cmp40hx-local.patch'
-          $buildInfo = @(
-            "Source repository: https://github.com/codec-d/cool_fox"
-            'Pinned source revision: f4b48ad766ddbec1a1867022cd42f7645b0dd55e'
-            "Patched checkout HEAD: $(& git -C $repo rev-parse HEAD)"
-            "Rust: $(& rustc --version)"
-            "Cargo: $(& cargo --version)"
-            'Workflow: windows-latest / MSVC x64 / Windows SDK'
-            'Upstream PR #2220: intentionally skipped (currently tracked as an issue, not a PR).'
-          )
-          Set-Content -LiteralPath (Join-Path $dist 'BUILD-INFO.txt') -Value $buildInfo -Encoding UTF8
-          if (Test-Path $manifest) { Copy-Item -LiteralPath $manifest -Destination (Join-Path $dist 'patch-manifest.json') -Force }
-          if (Test-Path $patch) {
-            $patchDir = Join-Path $dist 'source-patches'
-            New-Item -ItemType Directory -Force -Path $patchDir | Out-Null
-            Copy-Item -LiteralPath $patch -Destination (Join-Path $patchDir 'cmp40hx-local.patch') -Force
-          }
-
-          $checksums = Get-ChildItem -Path $dist -File -Recurse |
-            Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
-            ForEach-Object {
-              $relative = $_.FullName.Substring($dist.Length + 1)
-              "$( (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() )  $relative"
-            }
-          Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Value $checksums -Encoding ASCII
-          Write-Host "Package prepared: $dist"
-          Get-ChildItem -Path $dist -Recurse | Select-Object FullName, Length
-
-      - name: Upload ready-to-extract Windows package
-        uses: actions/upload-artifact@v7
+      - name: Upload built package artifact
+        uses: actions/upload-artifact@v4
         with:
           name: victory-cmp40hx-windows-x64
-          path: dist/
+          path: dist
           if-no-files-found: error
-          retention-days: 14
-          compression-level: 0
