@@ -30,7 +30,7 @@ function Invoke-Native {
         $code = $LASTEXITCODE
         if ($output) { $output | ForEach-Object { Write-Host $_ } }
         if ($code -ne 0) {
-            throw "Команда завершилась с кодом $code: $File $($Arguments -join ' ')"
+            throw "Команда завершилась с кодом ${code}: $File $($Arguments -join ' ')"
         }
         return $output
     }
